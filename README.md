@@ -245,6 +245,10 @@ skills/textbridge/   Agent skill for using the tools well
 AGENTS.md            Setup plan and rules for coding agents (CLAUDE.md and GEMINI.md import it)
 ```
 
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Credits
 
 Built on [libgm](https://github.com/mautrix/gmessages) by Tulir Asokan and the mautrix contributors. Thank you.
