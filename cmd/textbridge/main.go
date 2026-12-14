@@ -34,7 +34,7 @@ import (
 	"go.mau.fi/mautrix-gmessages/pkg/libgm/gmproto"
 )
 
-const version = "0.2.0"
+const version = "0.2.1"
 
 var (
 	dataDir     = filepath.Join(homeDir(), ".textbridge")
