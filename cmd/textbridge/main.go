@@ -154,6 +154,9 @@ func pair(ctx context.Context) error {
 	if reminding {
 		close(stopReminder)
 	}
+	if _, lerr := exec.LookPath("termux-notification-remove"); lerr == nil {
+		_ = exec.Command("termux-notification-remove", "textbridge-pair").Run()
+	}
 	if err != nil {
 		showPage(pageFailed(err.Error()))
 		return fmt.Errorf("pairing failed: %w", err)
