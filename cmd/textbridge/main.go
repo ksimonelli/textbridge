@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,7 +34,7 @@ import (
 	"go.mau.fi/mautrix-gmessages/pkg/libgm/gmproto"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 var (
 	dataDir     = filepath.Join(homeDir(), ".textbridge")
@@ -133,22 +134,45 @@ func pair(ctx context.Context) error {
 	if err := b.cli.FetchConfig(ctx); err != nil {
 		return fmt.Errorf("Google did not accept the cookies: %w", err)
 	}
+	fmt.Println("  Asking your phone to link...")
+	fmt.Println()
+	defer stopBrowser()
+	stopReminder := make(chan struct{})
+	reminding := false
 	err = b.cli.DoGaiaPairing(ctx, func(emoji string) {
+		showPage(pageEmoji(emoji))
+		reminding = true
+		go emojiReminder(emoji, stopReminder)
+		fmt.Println("Step 2 of 2: Confirm on your phone")
+		fmt.Println("  Google Messages will ask you to pick an emoji. Tap this one:")
 		fmt.Println()
-		fmt.Println("    " + emoji + "   <- tap this emoji in Google Messages on your phone")
+		fmt.Println("        " + emoji)
 		fmt.Println()
 		showEmoji(emoji)
 		_ = os.WriteFile(filepath.Join(dataDir, "emoji.txt"), []byte(emoji+"\n"), 0600)
 	})
+	if reminding {
+		close(stopReminder)
+	}
 	if err != nil {
+		showPage(pageFailed(err.Error()))
 		return fmt.Errorf("pairing failed: %w", err)
 	}
+	showPage(pageDone())
 	if err := b.save(); err != nil {
 		return err
 	}
 	_ = os.Remove(cookiesFile + ".used")
 	_ = os.Rename(cookiesFile, cookiesFile+".used")
-	fmt.Println("Linked. Session saved.")
+	if runtime.GOOS == "android" {
+		time.Sleep(3 * time.Second)
+		closeSigninTab()
+		_ = exec.Command("am", "start", "-n", "com.termux/.app.TermuxActivity").Run()
+	}
+	fmt.Println("  Done! Google Messages is linked.")
+	fmt.Println()
+	fmt.Println("Try it: textbridge chats")
+	fmt.Println("Or ask your AI agent: \"what are my latest texts?\"")
 	return nil
 }
 

@@ -39,18 +39,23 @@ Verify: `textbridge version`.
 Run `textbridge pair` in the background and read its output as it streams. Do not wait for it to exit before talking to the user.
 
 1. It opens Chrome (or a separate Chrome/Edge window on desktop) at Google sign-in.
-2. **USER**: sign in, or tap their account if already signed in. On Termux they are sent back automatically.
-3. It prints an emoji line, for example `🥕   <- tap this emoji in Google Messages`. Relay the emoji to the user with its name.
-4. **USER**: tap that emoji in Google Messages on the phone.
-5. It prints `Linked. Session saved.` and exits 0.
+2. **USER**: sign in, or tap their account if already signed in.
+3. The browser tab turns into a textbridge page with one large emoji (also printed in the terminal under "Step 2 of 2"). Tell the user the emoji and its name.
+4. **USER**: on Android, tap "Open Google Messages" on that page; on desktop, open Google Messages on the phone. Then tap the matching emoji.
+5. The page shows a green check, it prints `Done! Google Messages is linked.` and exits 0.
 
 If it fails, see Troubleshooting in README.md. A 401 means the sign-in did not reach messages.google.com: run `textbridge pair` again.
 
 ### 5. Register the MCP server
 
+Register it with the agent you are running in (README.md has every config):
+
 * Claude Code: `claude mcp add -s user textbridge "$(command -v textbridge)" mcp`
-* Claude Desktop: add to `claude_desktop_config.json` under `mcpServers`: `{"textbridge": {"command": "<full path>", "args": ["mcp"]}}`
-* Other MCP clients: stdio server, command `<full path> mcp`.
+* Codex CLI: add `[mcp_servers.textbridge]` with `command = "<full path>"`, `args = ["mcp"]` to `~/.codex/config.toml`
+* Gemini CLI: add `"textbridge": {"command": "<full path>", "args": ["mcp"]}` under `mcpServers` in `~/.gemini/settings.json`
+* Cursor: same JSON under `mcpServers` in `~/.cursor/mcp.json`
+* Claude Desktop: same JSON under `mcpServers` in `claude_desktop_config.json`
+* Any other MCP client: stdio server, command `<full path>`, args `["mcp"]`.
 
 ### 6. Verify
 
@@ -80,11 +85,12 @@ cmd/textbridge/      Go source (single binary)
   main.go            CLI commands, session storage, chats/read/send
   mcp.go             MCP stdio server and tool definitions
   pairandroid.go     Termux sign-in via adb + Chrome DevTools
-  pairbrowser.go     Desktop sign-in via a temporary Chrome/Edge profile
+  pairbrowser.go     Desktop sign-in via a temporary Chrome/Edge profile, DevTools helpers
+  signinpage.go      Sign-in tab control and the status pages shown in it
 scripts/             install.sh, install.ps1, build.sh (release binaries)
 skills/textbridge/   Agent skill: how to use the tools well
 README.md            Human docs
-AGENTS.md            This file (CLAUDE.md imports it)
+AGENTS.md            This file (CLAUDE.md and GEMINI.md import it)
 ```
 
 ## Working on the code

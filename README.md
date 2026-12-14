@@ -1,21 +1,23 @@
 # textbridge
 
-**Let Claude read and send your Android texts (SMS and RCS), from your own phone.**
+**Let your AI agent read and send your Android texts (SMS and RCS), from your own phone.**
 
-textbridge links to Google Messages the same way Messages for Web does, then gives Claude four tools: list your chats, find a chat, read a chat, and send a text. It runs on your own device. Your messages never pass through any server except Google's own.
+Works with any MCP client: Claude Code, Claude Desktop, OpenAI Codex, Gemini CLI, Cursor, VS Code, Windsurf and more.
+
+textbridge links to Google Messages the same way Messages for Web does, then gives your agent four tools: list your chats, find a chat, read a chat, and send a text. It runs on your own device. Your messages never pass through any server except Google's own.
 
 ```
 You:     what did Sam say?
-Claude:  Sam replied at 1:45 PM: "are we still on for dinner tonight?"
+Agent:   Sam replied at 1:45 PM: "are we still on for dinner tonight?"
 You:     tell him yes, 7:30 at the usual place
-Claude:  I'll send Sam: "Yes! 7:30 at the usual place." OK to send?
+Agent:   I'll send Sam: "Yes! 7:30 at the usual place." OK to send?
 ```
 
-> Not affiliated with, endorsed by, or supported by Google or Anthropic. textbridge uses the same unofficial protocol as Messages for Web. Google can change it at any time.
+> Not affiliated with, endorsed by, or supported by Google, Anthropic, OpenAI or any AI vendor. textbridge uses the same unofficial protocol as Messages for Web. Google can change it at any time.
 
 ## Quick start: let your AI agent set it up
 
-textbridge is built for coding agents. Open this repo in Claude Code (or Codex, Cursor, Gemini CLI) and say:
+textbridge is built for coding agents. Open this repo in Claude Code, Codex, Gemini CLI, Cursor or any agent that reads AGENTS.md, and say:
 
 > Set up textbridge for me.
 
@@ -27,8 +29,8 @@ The agent reads [AGENTS.md](AGENTS.md), which holds the full setup plan. It inst
 * Send texts as RCS or SMS, exactly like typing them in Google Messages
 * Start a new chat with any phone number
 * Find chats by name or number
-* Works as an MCP server, so it plugs into Claude Code, Claude Desktop and other MCP clients
-* One command to link: sign in to Google like normal, then tap an emoji in Messages
+* Works as a standard MCP server, so it plugs into any MCP client
+* One command to link: sign in to Google like normal, then tap the emoji textbridge shows you
 * Your phone stays the messaging engine. Nothing else to install on it.
 
 ## How it works
@@ -37,10 +39,10 @@ Google Messages lets "web" devices link to your account (that's how messages.goo
 
 Linking uses Google account pairing:
 
-1. textbridge opens Chrome to the normal Google sign-in page for Messages.
+1. textbridge opens Chrome to the normal Google sign-in page.
 2. You sign in (or pick your account if you're already signed in).
-3. textbridge reads the resulting Google login cookies, closes the page, and asks Google Messages to pair.
-4. Google Messages on your phone shows a few emoji. Tap the one textbridge shows you.
+3. textbridge keeps the resulting Google login and shows a simple page with one large emoji.
+4. Google Messages on your phone shows a few emoji. Tap the matching one. The page turns into a green check.
 
 After that, textbridge keeps its own session. You don't need to sign in again unless you unlink.
 
@@ -112,8 +114,8 @@ The installer builds from source when Go is present and otherwise downloads the 
    ```sh
    textbridge pair
    ```
-   Chrome opens to Google's sign-in. Sign in, or tap your account. textbridge jumps back and shows an emoji.
-4. Open Google Messages and tap that emoji.
+   Chrome opens to Google's sign-in. Sign in, or tap your account. A textbridge page shows a large emoji.
+4. Tap **Open Google Messages** on that page, then tap the matching emoji in Messages.
 
 textbridge finds the Wireless debugging port by itself, even after a reboot.
 
@@ -123,36 +125,57 @@ textbridge finds the Wireless debugging port by itself, even after a reboot.
 textbridge pair
 ```
 
-A separate Chrome or Edge window opens with a fresh profile. Sign in to the Google account your phone's Messages uses. The window closes and textbridge shows an emoji. Tap it in Google Messages on your phone.
+A separate Chrome or Edge window opens with a fresh profile. Sign in to the Google account your phone's Messages uses. The window then shows a large emoji: tap the matching one in Google Messages on your phone.
 
-## Connect it to Claude
+## Connect it to your AI agent
+
+textbridge is a standard MCP server over stdio. The command is `textbridge mcp`. Use the full path to the binary if it is not on PATH (on Windows, the path to `textbridge.exe`).
 
 ### Claude Code
 
 ```sh
-claude mcp add -s user textbridge ~/.local/bin/textbridge mcp
+claude mcp add -s user textbridge textbridge mcp
 ```
 
-On Windows, use the full path to `textbridge-windows-amd64.exe`.
+### OpenAI Codex CLI
 
-Start a new Claude Code session and ask something like "what are my latest texts?"
+Add to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.textbridge]
+command = "textbridge"
+args = ["mcp"]
+```
+
+### Gemini CLI
+
+Add to `~/.gemini/settings.json`:
+
+```json
+{ "mcpServers": { "textbridge": { "command": "textbridge", "args": ["mcp"] } } }
+```
+
+### Cursor
+
+Add to `~/.cursor/mcp.json`:
+
+```json
+{ "mcpServers": { "textbridge": { "command": "textbridge", "args": ["mcp"] } } }
+```
 
 ### Claude Desktop
 
-Add this to `claude_desktop_config.json` (Settings, Developer, Edit Config), then restart Claude Desktop:
+Settings, Developer, Edit Config, then add to `claude_desktop_config.json` and restart:
 
 ```json
-{
-  "mcpServers": {
-    "textbridge": {
-      "command": "C:\\path\\to\\textbridge-windows-amd64.exe",
-      "args": ["mcp"]
-    }
-  }
-}
+{ "mcpServers": { "textbridge": { "command": "C:\\path\\to\\textbridge.exe", "args": ["mcp"] } } }
 ```
 
-### Tools Claude gets
+### Any other MCP client
+
+Point it at the command `textbridge` with the argument `mcp` (stdio transport).
+
+### Tools your agent gets
 
 | Tool | What it does |
 |---|---|
@@ -161,7 +184,7 @@ Add this to `claude_desktop_config.json` (Settings, Developer, Edit Config), the
 | `read_chat` | The latest messages in a conversation, oldest first |
 | `send_text` | Sends a text to a chat, or to a phone number |
 
-`send_text` tells Claude to only send after you approve the exact text and recipient. Your MCP client's permission prompts add a second check.
+`send_text` tells the agent to only send after you approve the exact text and recipient. Your MCP client's permission prompts add a second check.
 
 ## Command line
 
@@ -199,9 +222,9 @@ You can link textbridge on several devices (say your phone and your PC). Each on
 ## Roadmap
 
 * Android app with a built-in sign-in screen (no Wireless debugging)
-* Remote MCP mode, so one link works as a Claude connector everywhere you're signed in
+* Remote MCP mode, so one link works as a hosted connector in any AI app you use
 * Media: read images, send photos
-* New message notifications to Claude
+* New message notifications to your agent
 
 ## Troubleshooting
 
@@ -219,7 +242,7 @@ You can link textbridge on several devices (say your phone and your PC). Each on
 cmd/textbridge/      Go source (one binary: CLI + MCP server)
 scripts/             install.sh, install.ps1, build.sh
 skills/textbridge/   Agent skill for using the tools well
-AGENTS.md            Setup plan and rules for coding agents (CLAUDE.md imports it)
+AGENTS.md            Setup plan and rules for coding agents (CLAUDE.md and GEMINI.md import it)
 ```
 
 ## Credits

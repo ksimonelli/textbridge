@@ -19,6 +19,26 @@ import (
 
 const debugPort = "9333"
 
+// stopBrowser closes the sign-in browser on desktop once pairing ends.
+var stopBrowser = func() {}
+
+// watchConfigTab swaps the raw config page for a friendly status page as
+// soon as the sign-in tab reaches it.
+func watchConfigTab(port string) {
+	signinTab.Lock()
+	known := signinTab.targetID != ""
+	signinTab.Unlock()
+	if known {
+		return
+	}
+	if id := findConfigTab(port); id != "" {
+		signinTab.Lock()
+		signinTab.port, signinTab.targetID = port, id
+		signinTab.Unlock()
+		showPage(pageWorking())
+	}
+}
+
 // browserCookies opens Chrome or Edge with a throwaway profile, lets the user
 // sign in to Google Messages, then reads the Google cookies over the
 // DevTools protocol and writes them to cookiesFile.
@@ -34,27 +54,37 @@ func browserCookies() error {
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(profile)
-	url := "https://accounts.google.com/AccountChooser?continue=https://messages.google.com/web/config"
 	cmd := exec.Command(bin,
 		"--remote-debugging-port="+debugPort,
 		"--user-data-dir="+profile,
 		"--no-first-run", "--no-default-browser-check",
 		"--disable-features=EnableBoundSessionCredentials,DeviceBoundSessionCredentials",
-		url)
+		"about:blank")
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("could not start browser: %w", err)
 	}
-	defer func() { _ = cmd.Process.Kill() }()
-	fmt.Println("A browser window opened. Sign in to the Google account your phone's Messages uses.")
-	fmt.Println("Waiting for sign-in (up to 5 minutes)...")
+	stopBrowser = func() { _ = cmd.Process.Kill(); _ = os.RemoveAll(profile) }
+	opened := false
+	for i := 0; i < 30 && !opened; i++ {
+		time.Sleep(500 * time.Millisecond)
+		opened = openSigninTab(debugPort) == nil
+	}
+	if !opened {
+		return errors.New("could not control the sign-in browser window")
+	}
+	fmt.Println("Step 1 of 2: Sign in")
+	fmt.Println("  A browser window is opening. Sign in with the Google account your")
+	fmt.Println("  phone's Messages app uses. The window closes by itself when you're done.")
+	fmt.Println()
 
 	deadline := time.Now().Add(5 * time.Minute)
 	for time.Now().Before(deadline) {
 		time.Sleep(3 * time.Second)
+		watchConfigTab(debugPort)
 		if ok, err := saveIfSignedIn(debugPort); ok || err != nil {
 			if ok {
-				fmt.Println("Signed in. Closing the browser.")
+				fmt.Println("  Signed in.")
+				fmt.Println()
 			}
 			return err
 		}
@@ -105,29 +135,15 @@ func cdpCookies(port string) ([]cdpCookie, error) {
 	return res.Cookies, err
 }
 
-// closeConfigTabs closes the raw messages.google.com/web/config page so the
-// user only ever sees the normal Google sign-in.
-func closeConfigTabs(port string) {
-	var res struct {
-		TargetInfos []struct {
-			TargetID string `json:"targetId"`
-			URL      string `json:"url"`
-		} `json:"targetInfos"`
-	}
-	if cdpCall(port, "Target.getTargets", nil, &res) != nil {
-		return
-	}
-	for _, t := range res.TargetInfos {
-		if strings.HasPrefix(t.URL, "https://messages.google.com/web/config") ||
-			strings.HasPrefix(t.URL, "https://accounts.google.com/") {
-			_ = cdpCall(port, "Target.closeTarget", map[string]any{"targetId": t.TargetID}, nil)
-		}
-	}
-}
-
 // cdpCall sends one DevTools protocol command to the browser and decodes
 // its result into out.
 func cdpCall(port, method string, params any, out any) error {
+	return cdpCallSession(port, "", method, params, out)
+}
+
+// cdpCallSession sends one command, to a tab when target is set (through a
+// flattened session) or to the browser otherwise.
+func cdpCallSession(port, target, method string, params any, out any) error {
 	client := http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Get("http://127.0.0.1:" + port + "/json/version")
 	if err != nil {
@@ -151,35 +167,58 @@ func cdpCall(port, method string, params any, out any) error {
 	}
 	defer conn.CloseNow()
 	conn.SetReadLimit(32 << 20)
-	req := map[string]any{"id": 1, "method": method}
-	if params != nil {
-		req["params"] = params
+
+	type reply struct {
+		ID     int             `json:"id"`
+		Result json.RawMessage `json:"result"`
+		Error  *struct {
+			Message string `json:"message"`
+		} `json:"error"`
 	}
-	if err := wsjson.Write(ctx, conn, req); err != nil {
-		return err
-	}
-	for {
-		var msg struct {
-			ID     int             `json:"id"`
-			Result json.RawMessage `json:"result"`
-			Error  *struct {
-				Message string `json:"message"`
-			} `json:"error"`
+	send := func(id int, method, session string, params any) (json.RawMessage, error) {
+		req := map[string]any{"id": id, "method": method}
+		if params != nil {
+			req["params"] = params
 		}
-		if err := wsjson.Read(ctx, conn, &msg); err != nil {
+		if session != "" {
+			req["sessionId"] = session
+		}
+		if err := wsjson.Write(ctx, conn, req); err != nil {
+			return nil, err
+		}
+		for {
+			var msg reply
+			if err := wsjson.Read(ctx, conn, &msg); err != nil {
+				return nil, err
+			}
+			if msg.ID != id {
+				continue
+			}
+			if msg.Error != nil {
+				return nil, errors.New(msg.Error.Message)
+			}
+			return msg.Result, nil
+		}
+	}
+	session := ""
+	if target != "" {
+		raw, err := send(1, "Target.attachToTarget", "", map[string]any{"targetId": target, "flatten": true})
+		if err != nil {
 			return err
 		}
-		if msg.ID != 1 {
-			continue
+		var att struct {
+			SessionID string `json:"sessionId"`
 		}
-		if msg.Error != nil {
-			return errors.New(msg.Error.Message)
+		if err := json.Unmarshal(raw, &att); err != nil {
+			return err
 		}
-		if out != nil {
-			return json.Unmarshal(msg.Result, out)
-		}
-		return nil
+		session = att.SessionID
 	}
+	raw, err := send(2, method, session, params)
+	if err != nil {
+		return err
+	}
+	return jsonUnmarshal(raw, out)
 }
 
 func findBrowser() string {

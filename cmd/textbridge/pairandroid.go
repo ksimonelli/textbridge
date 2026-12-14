@@ -28,19 +28,36 @@ func androidCookies() error {
 		adbShell("settings put global adb_enabled 1")
 		adbShell("am force-stop com.android.chrome")
 	}
-	url := "https://accounts.google.com/AccountChooser?continue=https://messages.google.com/web/config"
-	adbShell("am start -a android.intent.action.VIEW -p com.android.chrome -d '" + url + "'")
-	fmt.Println("Chrome opened. Sign in to the Google account your Messages app uses")
-	fmt.Println("(if you are already signed in, just wait). Then come back here.")
+	// Bring Chrome up, then open the sign-in tab through DevTools so the
+	// raw config page can be replaced before it is shown.
+	adbShell("am start -n com.android.chrome/com.google.android.apps.chrome.Main")
+	opened := false
+	for i := 0; i < 20 && !opened; i++ {
+		_ = exec.Command("adb", "forward", "tcp:"+androidPort, "localabstract:chrome_devtools_remote").Run()
+		opened = openSigninTab(androidPort) == nil
+		if !opened {
+			time.Sleep(500 * time.Millisecond)
+		}
+	}
+	if !opened {
+		adbShell("am start -a android.intent.action.VIEW -p com.android.chrome -d '" + signinURL + "'")
+	}
+	fmt.Println("Step 1 of 2: Sign in")
+	fmt.Println("  Chrome is opening. Sign in with the Google account your Messages app uses,")
+	fmt.Println("  or tap it if it's listed. You'll come right back here.")
+	fmt.Println()
 	deadline := time.Now().Add(5 * time.Minute)
 	for time.Now().Before(deadline) {
-		time.Sleep(time.Second)
-		_ = exec.Command("adb", "forward", "tcp:"+androidPort, "localabstract:chrome_devtools_remote").Run()
+		time.Sleep(300 * time.Millisecond)
+		if !opened {
+			// Re-forwarding would drop the open DevTools connection.
+			_ = exec.Command("adb", "forward", "tcp:"+androidPort, "localabstract:chrome_devtools_remote").Run()
+		}
+		watchConfigTab(androidPort)
 		if ok, err := saveIfSignedIn(androidPort); ok || err != nil {
 			if ok {
-				closeConfigTabs(androidPort)
-				fmt.Println("Signed in.")
-				_ = exec.Command("am", "start", "-n", "com.termux/.app.TermuxActivity").Run()
+				fmt.Println("  Signed in.")
+				fmt.Println()
 			}
 			return err
 		}
