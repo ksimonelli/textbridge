@@ -1,0 +1,6 @@
+dist/
+*.exe
+/textbridge
+cookies.json
+session.json
+*.log
