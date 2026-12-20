@@ -36,6 +36,10 @@ Verify: `textbridge version`.
 
 ### 4. Link
 
+**USER, before linking**: tell the user that Google may ask for a browser check meant to keep out unofficial clients, that textbridge runs it in their browser and uses the result, and that Google could flag or limit their Google account (Gmail and Drive included). Continue only after a clear yes.
+
+Never run `textbridge unlink` on a working link without warning the user that linking again may fail.
+
 Run `textbridge pair` in the background and read its output as it streams. Do not wait for it to exit before talking to the user.
 
 1. It opens Chrome (or a separate Chrome/Edge window on desktop) at Google sign-in.
@@ -86,6 +90,7 @@ cmd/textbridge/      Go source (single binary)
   mcp.go             MCP stdio server and tool definitions
   pairandroid.go     Termux sign-in via adb + Chrome DevTools
   pairbrowser.go     Desktop sign-in via a temporary Chrome/Edge profile, DevTools helpers
+  attest.go          Pairing, and Google's browser check when it is required
   signinpage.go      Sign-in tab control and the status pages shown in it
 scripts/             install.sh, install.ps1, build.sh (release binaries)
 skills/textbridge/   Agent skill: how to use the tools well

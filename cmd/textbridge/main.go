@@ -26,6 +26,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 	"go.mau.fi/util/exhttp"
 
@@ -80,6 +81,9 @@ func (b *bridge) handle(evt any) {
 	case *events.ClientReady:
 		b.once.Do(func() { close(b.ready) })
 	case *events.GaiaLoggedOut, *gmproto.RevokePairData:
+		if b.auth.PairingID == uuid.Nil {
+			return // still linking, so there is nothing to unlink yet
+		}
 		fmt.Fprintln(os.Stderr, "textbridge: Google Messages unlinked this device; run `textbridge pair` again")
 	case *events.ListenFatalError:
 		fmt.Fprintln(os.Stderr, "textbridge: connection error:", e.Error)
@@ -139,7 +143,7 @@ func pair(ctx context.Context) error {
 	defer stopBrowser()
 	stopReminder := make(chan struct{})
 	reminding := false
-	err = b.cli.DoGaiaPairing(ctx, func(emoji string) {
+	err = pairGoogle(ctx, b.cli, func(emoji string) {
 		showPage(pageEmoji(emoji))
 		reminding = true
 		go emojiReminder(emoji, stopReminder)
@@ -155,9 +159,11 @@ func pair(ctx context.Context) error {
 		close(stopReminder)
 	}
 	if _, lerr := exec.LookPath("termux-notification-remove"); lerr == nil {
-		_ = exec.Command("termux-notification-remove", "textbridge-pair").Run()
+		runQuick("termux-notification-remove", "textbridge-pair")
 	}
 	if err != nil {
+		// Make the next attempt sign in again instead of reusing this login.
+		_ = os.Remove(cookiesFile)
 		showPage(pageFailed(err.Error()))
 		return fmt.Errorf("pairing failed: %w", err)
 	}
@@ -452,7 +458,17 @@ func main() {
 	case "read":
 		out, err = b.read(ctx, os.Args[2], argN(3, 20))
 	case "send":
-		out, err = b.send(ctx, os.Args[2], strings.Join(os.Args[3:], " "))
+		if len(os.Args) < 4 {
+			err = fmt.Errorf("usage: textbridge send CHAT_ID|+PHONE TEXT")
+			break
+		}
+		id := os.Args[2]
+		if strings.HasPrefix(id, "+") {
+			id, err = b.chatForNumber(ctx, id)
+		}
+		if err == nil {
+			out, err = b.send(ctx, id, strings.Join(os.Args[3:], " "))
+		}
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}
@@ -476,8 +492,18 @@ func homeDir() string {
 // Termux, so it is visible from inside the Messages app.
 func showEmoji(emoji string) {
 	if _, err := exec.LookPath("termux-notification"); err == nil {
-		_ = exec.Command("termux-notification", "--id", "textbridge-pair", "--priority", "high",
+		runQuick("termux-notification", "--id", "textbridge-pair", "--priority", "high",
 			"--title", "textbridge: tap "+emoji+" in Messages",
-			"--content", "Google Messages is asking which emoji to confirm. Tap "+emoji+".").Run()
+			"--content", "Google Messages is asking which emoji to confirm. Tap "+emoji+".")
 	}
+}
+
+// runQuick runs an optional helper and gives up after 3 seconds. Termux:API
+// commands can hang, and linking must not wait for them.
+func runQuick(name string, args ...string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = time.Second
+	_ = cmd.Run()
 }

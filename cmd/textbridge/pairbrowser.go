@@ -157,9 +157,13 @@ func cdpCallSession(port, target, method string, params any, out any) error {
 	if err != nil || ver.WS == "" {
 		return errors.New("no debugger url")
 	}
+	timeout := 10 * time.Second
+	if method == "Runtime.evaluate" {
+		timeout = 40 * time.Second // awaits a script that gives up after 25s
+	}
 	// Chrome refuses DevTools websockets that carry an Origin header;
 	// coder/websocket sends none by default.
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	conn, _, err := websocket.Dial(ctx, ver.WS, nil)
 	if err != nil {

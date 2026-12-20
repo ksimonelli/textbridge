@@ -46,6 +46,12 @@ Linking uses Google account pairing:
 
 After that, textbridge keeps its own session. You don't need to sign in again unless you unlink.
 
+### Google's browser check, and the risk
+
+Google sometimes refuses a new link until the browser passes a check (BotGuard). When that happens, `textbridge pair` runs the check in the sign-in tab and uses the result to link. Google built this check to keep out unofficial clients, and textbridge is one. Google could flag or limit your Google account, including Gmail and Drive. We don't know how likely that is. If you don't accept that risk, don't link.
+
+Don't run `textbridge unlink` on a working link unless you need to. Linking again may trigger the check.
+
 ## Requirements
 
 **Every platform**

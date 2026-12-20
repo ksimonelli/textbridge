@@ -289,7 +289,14 @@ func openSigninTab(port string) error {
 	send("Runtime.addBinding", att.SessionID, map[string]any{"name": "textbridgeOpenMessages"})
 	send("Fetch.enable", att.SessionID, map[string]any{"patterns": []map[string]any{{
 		"urlPattern": "https://messages.google.com/web/config*", "requestStage": "Response",
+		// The browser check fetches this URL too and needs the real reply.
+		"resourceType": "Document",
 	}}})
+	// A Messages login left over from an earlier link would look like a
+	// finished sign-in, so clear it and wait for a new one.
+	for _, name := range []string{"OSID", "__Secure-OSID"} {
+		send("Network.deleteCookies", att.SessionID, map[string]any{"name": name, "url": "https://messages.google.com/"})
+	}
 	send("Page.navigate", att.SessionID, map[string]any{"url": signinURL})
 	return nil
 }
